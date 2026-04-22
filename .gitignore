@@ -1,0 +1,73 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# PySpark
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Jupyter
+.ipynb_checkpoints
+*.ipynb_checkpoints/
+
+# Environment
+.env
+.venv
+env/
+venv/
+ENV/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Data files (except sample data)
+*.csv
+!data/netflix_titles.csv
+*.json
+!outputs/reports/*.json
+*.parquet
+*.avro
+
+# Outputs (keep structure but ignore contents)
+outputs/visualizations/*
+outputs/reports/*
+outputs/*.log
+!outputs/visualizations/.gitkeep
+!outputs/reports/.gitkeep
+
+# Spark logs
+spark-events/
+spark-logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/

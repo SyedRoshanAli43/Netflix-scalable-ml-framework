@@ -1,0 +1,127 @@
+# Docker Compose for Netflix EDA Spark Project
+# Orchestrates Spark, PostgreSQL, and Jupyter services
+
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: netflix-postgres
+    environment:
+      POSTGRES_USER: netflix
+      POSTGRES_PASSWORD: netflix
+      POSTGRES_DB: netflix_db
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./config/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netflix -d netflix_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - netflix-network
+
+  # Spark Master
+  spark-master:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: application
+    container_name: netflix-spark-master
+    environment:
+      - SPARK_MODE=master
+      - SPARK_MASTER_PORT=7077
+      - SPARK_MASTER_WEBUI_PORT=8080
+      - SPARK_MASTER_LOG=/var/log/spark/master.log
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=netflix_db
+      - POSTGRES_USER=netflix
+      - POSTGRES_PASSWORD=netflix
+    ports:
+      - "8080:8080"    # Spark Web UI
+      - "7077:7077"    # Spark Master Port
+      - "8888:8888"    # Jupyter Notebook
+    volumes:
+      - ./data:/opt/spark/work-dir/data
+      - ./outputs:/opt/spark/work-dir/outputs
+      - ./notebooks:/opt/spark/work-dir/notebooks
+    command: >
+      bash -c "/opt/spark/sbin/start-master.sh && 
+               /opt/spark/sbin/start-history-server.sh && 
+               jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root --NotebookApp.token=''"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - netflix-network
+
+  # Spark Worker (optional - for distributed mode)
+  spark-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: application
+    container_name: netflix-spark-worker
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_WORKER_PORT=8881
+      - SPARK_WORKER_WEBUI_PORT=8081
+    ports:
+      - "8081:8081"    # Worker Web UI
+    depends_on:
+      - spark-master
+    networks:
+      - netflix-network
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+
+  # Jupyter Notebook (standalone)
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: application
+    container_name: netflix-jupyter
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=netflix_db
+      - POSTGRES_USER=netflix
+      - POSTGRES_PASSWORD=netflix
+    ports:
+      - "8889:8888"    # Jupyter on different port
+    volumes:
+      - ./notebooks:/opt/spark/work-dir/notebooks
+      - ./data:/opt/spark/work-dir/data
+      - ./outputs:/opt/spark/work-dir/outputs
+    command: >
+      jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root 
+      --NotebookApp.token='netflix' --NotebookApp.password=''
+    depends_on:
+      - postgres
+    networks:
+      - netflix-network
+
+# Named volumes for data persistence
+volumes:
+  postgres_data:
+    driver: local
+
+# Network for service communication
+networks:
+  netflix-network:
+    driver: bridge
